@@ -31,8 +31,13 @@ class User extends Authenticatable
         ];
     }
 
+<<<<<<< HEAD
     // Aprofitem el model User que ja existeix, només hi afegim la relació
     // 1-N: un usuari és propietari de molts ponis (sóc l'1)
+=======
+    //APROVECHO EL MODELO User QUE YA EXISTE, solo le añado la relacion
+    //un usuario tiene muchos ponis (soy el 1)
+>>>>>>> e177eb7d203f711e7af22527f29d6c61a62463a8
     public function ponis(): HasMany
     {
         return $this->hasMany(Poni::class);
