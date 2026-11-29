@@ -1,0 +1,46 @@
+1. Crear el projecte
+
+composer create-project laravel/laravel examenPonis
+
+2. Instal·lar Breeze (Auth), des de dins de la carpeta examenPonis:
+
+composer require laravel/breeze --dev
+php artisan breeze:install blade
+npm install
+npm run build
+
+3. Configurar la BD al .env (a mà, no és cap comanda):
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=ponis
+DB_USERNAME=root
+DB_PASSWORD=super3
+
+4. Models amb la seva migració i el seeder (-ms):
+
+php artisan make:model Poni -ms
+php artisan make:model Concurs -ms
+
+NOTA: Laravel no sap pluralitzar "concurs" i la migració crea la taula "concurs".
+La deixem així: el model la troba sol i no cal posar $table.
+
+5. Migració de la taula intermèdia N-N (no té model; el nom va en ordre alfabètic i en singular):
+
+php artisan make:migration create_concurs_poni_table
+(en aquesta solució està dins de la mateixa migració de concurs)
+
+6. Controladors
+
+php artisan make:controller PoniController
+php artisan make:controller ConcursController
+
+7. Crear les taules i omplir-les
+
+php artisan migrate:fresh --seed
+
+8. Provar
+
+php artisan serve
+Usuaris: test@example.com i altre@example.com, contrasenya: password
