@@ -769,3 +769,29 @@ Això permet:
 - Reutilitzar codi
 - Facilitar el testing
 - Mantenir el codi organitzat
+
+### El servei rep el context (injecció de dependències)
+
+A l'exemple de dalt, el servei crea el seu propi context amb `new`. Quan el servei el fa servir una API (o quan diversos serveis han de treballar junts), és millor que **el context arribi pel constructor**:
+
+```csharp
+public class ProfessorService
+{
+    private readonly ProvaContext _context;
+
+    public ProfessorService(ProvaContext context)
+    {
+        _context = context;
+    }
+
+    public Professor CercaPerCognom(string cognom) =>
+        _context.Professor.FirstOrDefault(p => p.cognom == cognom);
+}
+
+// Des d'un programa de consola:
+using var ctx = new ProvaContext();
+var professors = new ProfessorService(ctx);
+var cursos = new CursService(ctx);      // tots dos comparteixen el mateix context
+```
+
+A l'API no cal ni fer el `new`: ASP.NET crea el context i el passa al servei tot sol. Vegeu la [guia de Web API](../WebAPI/README.md#6-la-capa-de-serveis).

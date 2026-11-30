@@ -1,0 +1,49 @@
+# ============================================================
+# .NET / Entity Framework
+# ============================================================
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.userprefs
+*.rsuser
+TestResults/
+*.nupkg
+
+# Bases de dades locals (SQLite, LocalDB)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.mdf
+*.ldf
+
+# ============================================================
+# PHP / Laravel
+# ============================================================
+vendor/
+node_modules/
+.env
+.env.*
+!.env.example
+.phpunit.result.cache
+/public/hot
+/public/storage
+npm-debug.log*
+yarn-error.log*
+
+# ============================================================
+# IDEs
+# ============================================================
+.vs/
+.idea/
+.vscode/
+*.swp
+.fleet/
+
+# ============================================================
+# Sistema operatiu
+# ============================================================
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -172,6 +172,8 @@ Els projectes nous de .NET tenen activats els *nullable reference types*. Això 
 
 Per fer-ho igual que a la teoria, el desactivem:
 
+> Al projecte d'**API** el pots deixar activat: hi afecta també la validació dels DTOs. Vegeu la [guia de Web API, apartat 2.3](../WebAPI/README.md#23-nullable).
+
 1. Fes **doble clic** sobre el projecte **EscolaEF** (la icona verda). S'obrirà el fitxer `EscolaEF.csproj`.
 2. Canvia `enable` per **`disable`** a la línia de `Nullable`:
 

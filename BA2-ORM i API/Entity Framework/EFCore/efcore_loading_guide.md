@@ -11,6 +11,8 @@ Entity Framework Core ofereix tres estratègies principals per carregar dades re
 
 **Important:** En EF Core, el Lazy Loading **NO està activat per defecte**. Cal configurar-lo explícitament.
 
+> **📌 Què fem servir a classe:** a les pràctiques fem servir **Lazy Loading** (`UseLazyLoadingProxies()` i navegacions `virtual`), també a l'API. És el més senzill: llegeixes la navegació i ja hi és. Aquesta guia explica també l'Eager Loading perquè és el que trobaràs recomanat a la documentació i perquè convé saber què és el problema N+1, però no cal que el facis servir. Per a les particularitats del lazy loading quan l'API retorna entitats, vegeu la [guia de Web API](../WebAPI/README.md#10-lazy-loading-i-json).
+
 ## 2. Eager Loading amb Include (Recomanat)
 
 ### Què és l'Eager Loading?
@@ -673,6 +675,8 @@ using (var ctx = new ProvaContext())
 ## 8. Bones Pràctiques i Recomanacions
 
 ### Estratègia Recomanada per Defecte
+
+> A les pràctiques d'aquest curs fem servir Lazy Loading (vegeu la nota de l'apartat 1). El que segueix és la recomanació general de la documentació d'EF Core.
 
 **En EF Core, l'estratègia recomanada és Eager Loading amb Include:**
 

@@ -1,6 +1,84 @@
-@WebApplication1_HostAddress = http://localhost:5066
+@api = http://localhost:5080/api
 
-GET {{WebApplication1_HostAddress}}/weatherforecast/
-Accept: application/json
+### ============ CONSULTES (no cal capçalera) ============
 
-###
+### Llistat paginat de cursos (entitats dins de Pagina<T>)
+GET {{api}}/cursos
+
+### Filtres i paginació
+GET {{api}}/cursos?cicle=DAM&actiu=true&pagina=1&mida=10
+
+### Detall d'un curs (DTO: professor, mòduls i total d'hores)
+GET {{api}}/cursos/1
+
+### Mòduls d'un curs (entitats amb l'arbre de prerequisits)
+GET {{api}}/cursos/1/moduls
+
+### Un mòdul amb l'arbre de prerequisits (lazy loading en serialitzar)
+GET {{api}}/moduls/9
+
+### Tots els prerequisits en una llista plana (funció recursiva + DTO)
+GET {{api}}/moduls/9/prerequisits
+
+### Professors (entitats)
+GET {{api}}/professors
+
+### ============ ESCRIPTURES (X-Professor-Id obligatòria) ============
+
+### Crear un curs → 201 + Location
+POST {{api}}/cursos
+Content-Type: application/json
+X-Professor-Id: 1
+
+{ "any": 2026, "cicle": "ASIX", "actiu": true, "professorID": 3 }
+
+### Actualitzar un curs → 204
+PUT {{api}}/cursos/3
+Content-Type: application/json
+X-Professor-Id: 1
+
+{ "any": 2025, "cicle": "DAMVI", "actiu": true }
+
+### Activar / desactivar → 200
+PATCH {{api}}/cursos/3/toggle-actiu
+X-Professor-Id: 1
+
+### Esborrar un curs sense mòduls → 204
+DELETE {{api}}/cursos/3
+X-Professor-Id: 1
+
+### ============ ERRORS ============
+
+### 400: validació del DTO (any fora de rang i cicle que falta) → camp "errors"
+POST {{api}}/cursos
+Content-Type: application/json
+X-Professor-Id: 1
+
+{ "any": 1999 }
+
+### 400: valor d'enum que no existeix a la query
+GET {{api}}/cursos?cicle=SMX
+
+### 401: sense capçalera X-Professor-Id
+DELETE {{api}}/cursos/2
+
+### 404: curs que no existeix
+GET {{api}}/cursos/999
+
+### 404: professor que no existeix
+POST {{api}}/cursos
+Content-Type: application/json
+X-Professor-Id: 1
+
+{ "any": 2026, "cicle": "DAM", "professorID": 99 }
+
+### 409: el professor 1 ja és tutor del curs 1 (relació 1-1)
+POST {{api}}/cursos
+Content-Type: application/json
+X-Professor-Id: 1
+
+{ "any": 2026, "cicle": "DAM", "professorID": 1 }
+
+### 409: esborrar un curs amb mòduls
+DELETE {{api}}/cursos/1
+X-Professor-Id: 1
