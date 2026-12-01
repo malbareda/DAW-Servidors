@@ -3,17 +3,20 @@ using Microsoft.AspNetCore.Mvc;
 namespace WebApplication1.Controllers;
 
 [Route("api/[controller]")]
-public class ModulsController(ModulService moduls, ProfessorService professors)
-    : EscolaController(professors)
+[ApiController]
+public class ModulsController(ModulService moduls) : ControllerBase
 {
     // GET: api/moduls/9
-    // ENTITAT: surt el mòdul amb l'ARBRE de prerequisits niat.
-    // El serialitzador llegeix Prerequisits → el lazy loading els carrega → cada un té
-    // els seus Prerequisits → ... fins que no n'hi ha més.
+    // UN SOL objecte → DTO. ModulArbreDTO és recursiu: el mapatge es crida a si mateix
+    // per a cada prerequisit i el lazy loading els va carregant.
     [HttpGet("{codi}")]
-    public ActionResult<Modul> Detall(int codi)
+    public ActionResult<ModulArbreDTO> Detall(int codi)
     {
-        return moduls.Detall(codi);
+        try
+        {
+            return Mapejador.AArbre(moduls.Detall(codi));
+        }
+        catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
     }
 
     // GET: api/moduls/9/prerequisits
@@ -23,6 +26,10 @@ public class ModulsController(ModulService moduls, ProfessorService professors)
     [HttpGet("{codi}/prerequisits")]
     public ActionResult<List<ModulResumDTO>> Prerequisits(int codi)
     {
-        return moduls.TotsElsPrerequisits(codi).Select(Mapejador.AResum).ToList();
+        try
+        {
+            return moduls.TotsElsPrerequisits(codi).Select(Mapejador.AResum).ToList();
+        }
+        catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
     }
 }

@@ -20,6 +20,11 @@ public static class Mapejador
     public static ModulResumDTO AResum(Modul m) =>
         new(m.Codi, m.nom, m.horesSetmana);
 
+    // MAPATGE RECURSIU: per a cada prerequisit es crida a si mateix.
+    // El lazy loading carrega els prerequisits a mesura que els llegim.
+    public static ModulArbreDTO AArbre(Modul m) =>
+        new(m.Codi, m.nom, m.horesSetmana, m.Prerequisits.Select(AArbre).ToList());
+
     // DTO d'entrada → entitat (el servei treballa amb entitats)
     public static Curs ACurs(CursCreateDTO dto) => new()
     {
