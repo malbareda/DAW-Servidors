@@ -22,6 +22,14 @@ builder.Services.AddControllers()
         o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 
+//CORS: el navegador NO deja que una web (React en localhost:5173) llame a una API
+//que esta en otro puerto (localhost:5080)... a no ser que la API diga que le deja.
+//Swagger y el .http no son un navegador, por eso alli funciona aunque no haya CORS.
+builder.Services.AddCors(o => o.AddPolicy("frontend", p => p
+    .WithOrigins("http://localhost:5173")   //solo esta web
+    .AllowAnyHeader()                       //cualquier cabecera (Content-Type...)
+    .AllowAnyMethod()));                    //GET, POST, PUT, DELETE...
+
 //Swagger: la web para probar la API en /swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -39,5 +47,6 @@ using (var scope = app.Services.CreateScope())
 //3. ARRANCAMOS
 app.UseSwagger();
 app.UseSwaggerUI();
+app.UseCors("frontend");
 app.MapControllers();
 app.Run();

@@ -9,6 +9,11 @@ public class CastilloService(MarianoContext ctx)
         return ctx.Castillos.ToList();
     }
 
+    public Castillo? PorId(int id)
+    {
+        return ctx.Castillos.Find(id);
+    }
+
     //1-N: los goombas de un castillo. null si el castillo no existe
     public List<Goomba>? Goombas(int idCastillo)
     {

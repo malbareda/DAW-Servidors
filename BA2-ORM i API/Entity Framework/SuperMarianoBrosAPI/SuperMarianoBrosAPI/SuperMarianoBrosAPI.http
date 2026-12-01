@@ -3,8 +3,20 @@
 ### Todos los goombas
 GET {{api}}/goombas
 
+### Paginacion: pagina 1, de 2 en 2
+GET {{api}}/goombas/paginados?pagina=1&mida=2
+
+### Paginacion mal (400)
+GET {{api}}/goombas/paginados?pagina=0
+
 ### Un goomba
 GET {{api}}/goombas/2
+
+### Un goomba que no existe (404)
+GET {{api}}/goombas/99
+
+### DTO de salida: resumen de un castillo
+GET {{api}}/castillos/2/resumen
 
 ### Buscar (filtros opcionales)
 GET {{api}}/goombas/buscar?nombre=Paco&alturaMinima=0.5
@@ -20,6 +32,18 @@ POST {{api}}/goombas
 Content-Type: application/json
 
 { "nombre": "X", "altura": 50, "color": "DORADO", "castilloID": 2 }
+
+### Crear con un castillo que no existe (404)
+POST {{api}}/goombas
+Content-Type: application/json
+
+{ "nombre": "Perdido", "altura": 1, "color": "DORADO", "castilloID": 99 }
+
+### Crear con un nombre repetido (409)
+POST {{api}}/goombas
+Content-Type: application/json
+
+{ "nombre": "PacoFranco", "altura": 1, "color": "DORADO", "castilloID": 2 }
 
 ### Actualizar (204)
 PUT {{api}}/goombas/1

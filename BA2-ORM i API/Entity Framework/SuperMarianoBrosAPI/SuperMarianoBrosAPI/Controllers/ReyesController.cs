@@ -18,7 +18,9 @@ public class ReyesController(ReyService service) : ControllerBase
     public ActionResult<Rey> PorId(int id)
     {
         Rey? rey = service.PorId(id);
-        if (rey == null) return NotFound();
+        if (rey == null)
+            return Problem($"No existe el rey {id}", statusCode: 404);
+
         return rey;
     }
 
@@ -27,7 +29,9 @@ public class ReyesController(ReyService service) : ControllerBase
     public ActionResult<List<CrimenesDeGuerra>> Crimenes(int id)
     {
         List<CrimenesDeGuerra>? crimenes = service.Crimenes(id);
-        if (crimenes == null) return NotFound();
+        if (crimenes == null)
+            return Problem($"No existe el rey {id}", statusCode: 404);
+
         return crimenes;
     }
 

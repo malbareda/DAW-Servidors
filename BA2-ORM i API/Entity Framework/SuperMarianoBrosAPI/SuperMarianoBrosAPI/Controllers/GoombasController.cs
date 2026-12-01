@@ -8,6 +8,12 @@ namespace SuperMarianoBros.Controllers;
 public class GoombasController(GoombaService service) : ControllerBase
 {
     //El controller NO toca el contexto: solo llama al service y devuelve la respuesta.
+    //
+    //GESTION DE ERRORES: cada funcion comprueba sus errores y devuelve el codigo que toca con
+    //    return Problem("mensaje para el usuario", statusCode: 404);
+    //Problem() devuelve el error en formato ProblemDetails, el estandar de las APIs:
+    //    { "title": "Not Found", "status": 404, "detail": "No existe el goomba 9" }
+    //El frontend siempre sabe donde esta el mensaje: en "detail".
 
     // GET api/goombas
     [HttpGet]
@@ -16,13 +22,27 @@ public class GoombasController(GoombaService service) : ControllerBase
         return service.Todos();          //200 con la lista en JSON
     }
 
+    // GET api/goombas/paginados?pagina=1&mida=2
+    [HttpGet("paginados")]
+    public ActionResult<Pagina<Goomba>> Paginados(int pagina = 1, int mida = 10)
+    {
+        if (pagina < 1)
+            return Problem("La pagina tiene que ser 1 o mas", statusCode: 400);
+        if (mida < 1 || mida > 50)
+            return Problem("La mida tiene que estar entre 1 y 50", statusCode: 400);
+
+        return service.Paginados(pagina, mida);
+    }
+
     // GET api/goombas/2
     [HttpGet("{id}")]
     public ActionResult<Goomba> PorId(int id)
     {
         Goomba? goomba = service.PorId(id);
-        if (goomba == null) return NotFound();     //404
-        return goomba;                             //200
+        if (goomba == null)
+            return Problem($"No existe el goomba {id}", statusCode: 404);
+
+        return goomba;                   //200
     }
 
     // GET api/goombas/buscar?nombre=Paco&alturaMinima=0.5
@@ -37,9 +57,14 @@ public class GoombasController(GoombaService service) : ControllerBase
     [HttpPost]
     public ActionResult<Goomba> Crear(GoombaDTO dto)
     {
-        //Si el DTO no cumple las anotaciones ([Required], [Range]...), ASP.NET ya ha devuelto un 400
-        Goomba? nuevo = service.Crear(dto);
-        if (nuevo == null) return BadRequest("No existe el castillo " + dto.CastilloID);
+        //Si el DTO no cumple las anotaciones ([Required], [Range]...), ASP.NET ya ha devuelto un 400.
+        //Aqui comprobamos lo que necesita mirar la BD:
+        if (!service.ExisteCastillo(dto.CastilloID))
+            return Problem($"No existe el castillo {dto.CastilloID}", statusCode: 404);
+        if (service.ExisteNombre(dto.Nombre))
+            return Problem($"Ya existe un goomba llamado {dto.Nombre}", statusCode: 409);   //409 Conflict
+
+        Goomba nuevo = service.Crear(dto);
 
         //201 Created, con la URL del nuevo goomba (api/goombas/5) y el goomba en el body
         return CreatedAtAction(nameof(PorId), new { id = nuevo.GoombaID }, nuevo);
@@ -49,7 +74,12 @@ public class GoombasController(GoombaService service) : ControllerBase
     [HttpPut("{id}")]
     public IActionResult Actualizar(int id, GoombaDTO dto)
     {
-        if (!service.Actualizar(id, dto)) return NotFound();
+        if (service.PorId(id) == null)
+            return Problem($"No existe el goomba {id}", statusCode: 404);
+        if (!service.ExisteCastillo(dto.CastilloID))
+            return Problem($"No existe el castillo {dto.CastilloID}", statusCode: 404);
+
+        service.Actualizar(id, dto);
         return NoContent();              //204: ha ido bien y no devuelvo nada
     }
 
@@ -57,7 +87,10 @@ public class GoombasController(GoombaService service) : ControllerBase
     [HttpDelete("{id}")]
     public IActionResult Borrar(int id)
     {
-        if (!service.Borrar(id)) return NotFound();
+        if (service.PorId(id) == null)
+            return Problem($"No existe el goomba {id}", statusCode: 404);
+
+        service.Borrar(id);
         return NoContent();
     }
 }

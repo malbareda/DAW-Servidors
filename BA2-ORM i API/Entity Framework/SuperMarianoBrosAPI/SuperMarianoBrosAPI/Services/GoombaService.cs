@@ -16,6 +16,20 @@ public class GoombaService(MarianoContext ctx)
         return ctx.Goombas.Find(id);
     }
 
+    //PAGINACION: Skip se salta los de las paginas anteriores, Take coge los de esta pagina.
+    //Todo se hace en la BD (no traemos todos los goombas para quedarnos con 2).
+    public Pagina<Goomba> Paginados(int pagina, int mida)
+    {
+        int total = ctx.Goombas.Count();
+        List<Goomba> elementos = ctx.Goombas
+            .OrderBy(g => g.GoombaID)              //sin orden, las paginas pueden salir distintas cada vez
+            .Skip((pagina - 1) * mida)
+            .Take(mida)
+            .ToList();
+
+        return new Pagina<Goomba>(pagina, mida, total, elementos);
+    }
+
     //BUSQUEDA con filtros opcionales (las consultas 2 y 3 del Program.cs de consola, juntas).
     //Si un filtro es null, no se aplica.
     public List<Goomba> Buscar(string? nombre, double? alturaMinima)
@@ -32,11 +46,21 @@ public class GoombaService(MarianoContext ctx)
         return consulta.OrderByDescending(g => g.Altura).ToList();
     }
 
-    //CREAR: devuelve el goomba creado, o null si el castillo no existe
-    public Goomba? Crear(GoombaDTO dto)
+    //Funciones pequeñas para que el controller pueda comprobar los errores
+    public bool ExisteNombre(string nombre)
     {
-        Castillo? castillo = ctx.Castillos.Find(dto.CastilloID);
-        if (castillo == null) return null;
+        return ctx.Goombas.Any(g => g.Nombre == nombre);
+    }
+
+    public bool ExisteCastillo(int idCastillo)
+    {
+        return ctx.Castillos.Any(c => c.CastilloID == idCastillo);
+    }
+
+    //CREAR: el controller ya ha comprobado que el castillo existe
+    public Goomba Crear(GoombaDTO dto)
+    {
+        Castillo castillo = ctx.Castillos.Find(dto.CastilloID)!;
 
         Goomba nuevo = new Goomba
         {
@@ -52,12 +76,11 @@ public class GoombaService(MarianoContext ctx)
         return nuevo;
     }
 
-    //ACTUALIZAR: devuelve false si el goomba o el castillo no existen
-    public bool Actualizar(int id, GoombaDTO dto)
+    //ACTUALIZAR: el controller ya ha comprobado que el goomba y el castillo existen
+    public void Actualizar(int id, GoombaDTO dto)
     {
-        Goomba? goomba = ctx.Goombas.Find(id);
-        Castillo? castillo = ctx.Castillos.Find(dto.CastilloID);
-        if (goomba == null || castillo == null) return false;
+        Goomba goomba = ctx.Goombas.Find(id)!;
+        Castillo castillo = ctx.Castillos.Find(dto.CastilloID)!;
 
         goomba.Nombre = dto.Nombre;
         goomba.Altura = dto.Altura;
@@ -66,16 +89,12 @@ public class GoombaService(MarianoContext ctx)
         goomba.Rey = castillo.Rey;
 
         ctx.SaveChanges();     //EF sabe que lo has cambiado y hace el UPDATE
-        return true;
     }
 
-    public bool Borrar(int id)
+    public void Borrar(int id)
     {
-        Goomba? goomba = ctx.Goombas.Find(id);
-        if (goomba == null) return false;
-
+        Goomba goomba = ctx.Goombas.Find(id)!;
         ctx.Goombas.Remove(goomba);
         ctx.SaveChanges();
-        return true;
     }
 }
