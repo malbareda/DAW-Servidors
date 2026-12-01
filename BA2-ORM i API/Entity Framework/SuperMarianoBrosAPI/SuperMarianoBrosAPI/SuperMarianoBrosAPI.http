@@ -1,0 +1,46 @@
+@api = http://localhost:5080/api
+
+### Todos los goombas
+GET {{api}}/goombas
+
+### Un goomba
+GET {{api}}/goombas/2
+
+### Buscar (filtros opcionales)
+GET {{api}}/goombas/buscar?nombre=Paco&alturaMinima=0.5
+
+### Crear un goomba (201)
+POST {{api}}/goombas
+Content-Type: application/json
+
+{ "nombre": "Goombito", "altura": 1.2, "color": "DORADO", "castilloID": 2 }
+
+### Crear mal: no cumple el DTO (400)
+POST {{api}}/goombas
+Content-Type: application/json
+
+{ "nombre": "X", "altura": 50, "color": "DORADO", "castilloID": 2 }
+
+### Actualizar (204)
+PUT {{api}}/goombas/1
+Content-Type: application/json
+
+{ "nombre": "Barcenas", "altura": 0.9, "color": "DORADO", "castilloID": 2 }
+
+### Borrar (204)
+DELETE {{api}}/goombas/3
+
+### Relacion 1-N: goombas de un castillo
+GET {{api}}/castillos/1/goombas
+
+### Relacion 1-1: rey de un castillo
+GET {{api}}/castillos/2/rey
+
+### Relacion N-N: crimenes de un rey
+GET {{api}}/reyes/2/crimenes
+
+### N-N al reves: reyes que han apuñalado
+GET {{api}}/reyes/culpables?crimen=puñal
+
+### N-N recursiva: el señor con bigote y sus shipeos
+GET {{api}}/reyes/6
