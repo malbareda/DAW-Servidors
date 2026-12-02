@@ -18,5 +18,5 @@ public class GoombaDTO
 
     public ColorGoomba Color { get; set; }
 
-    public int CastilloID { get; set; }
+    public int CastilloID { get; set; } //al DTO le podemos pasar su llave foranea... o no, realmente no es necesario
 }

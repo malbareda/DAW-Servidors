@@ -60,6 +60,7 @@ public class GoombaService(MarianoContext ctx)
     //CREAR: el controller ya ha comprobado que el castillo existe
     public Goomba Crear(GoombaDTO dto)
     {
+        //como el DTO solo trae la llave foranea (CastilloID), buscamos su castillo
         Castillo castillo = ctx.Castillos.Find(dto.CastilloID)!;
 
         Goomba nuevo = new Goomba
@@ -68,7 +69,7 @@ public class GoombaService(MarianoContext ctx)
             Altura = dto.Altura,
             Color = dto.Color,
             Castillo = castillo,
-            Rey = castillo.Rey      //el goomba sirve al rey de su castillo (lazy loading)
+            Rey = castillo.Rey      //el goomba sirve al rey de su castillo (lazy loading). Adrian de hecho lo habia pensado
         };
 
         ctx.Goombas.Add(nuevo);

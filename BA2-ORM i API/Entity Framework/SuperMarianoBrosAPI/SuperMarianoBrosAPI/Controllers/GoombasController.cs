@@ -5,7 +5,7 @@ namespace SuperMarianoBros.Controllers;
 //La ruta sera "api/goombas": [controller] es el nombre de la clase sin "Controller"
 [Route("api/[controller]")]
 [ApiController]
-public class GoombasController(GoombaService service) : ControllerBase
+public class GGoombasController(GoombaService service) : ControllerBase
 {
     //El controller NO toca el contexto: solo llama al service y devuelve la respuesta.
     //
@@ -55,7 +55,7 @@ public class GoombasController(GoombaService service) : ControllerBase
 
     // POST api/goombas   (el body es un GoombaDTO en JSON)
     [HttpPost]
-    public ActionResult<Goomba> Crear(GoombaDTO dto)
+    public ActionResult<Goomba> Crear(GoombaDTO dto) //Recibimos un DTO y no un Goomba
     {
         //Si el DTO no cumple las anotaciones ([Required], [Range]...), ASP.NET ya ha devuelto un 400.
         //Aqui comprobamos lo que necesita mirar la BD:
@@ -67,12 +67,13 @@ public class GoombasController(GoombaService service) : ControllerBase
         Goomba nuevo = service.Crear(dto);
 
         //201 Created, con la URL del nuevo goomba (api/goombas/5) y el goomba en el body
+        //(si solo hicieramos "return nuevo;" devolveria un 200 OK; el 201 hay que crearlo nosotros)
         return CreatedAtAction(nameof(PorId), new { id = nuevo.GoombaID }, nuevo);
     }
 
     // PUT api/goombas/2   (cambia todos los datos del goomba)
     [HttpPut("{id}")]
-    public IActionResult Actualizar(int id, GoombaDTO dto)
+    public IActionResult Actualizar(int id, GoombaDTO dto) //como el service es un void devuelve un IActionResult (no un ActionResult<T>)
     {
         if (service.PorId(id) == null)
             return Problem($"No existe el goomba {id}", statusCode: 404);
@@ -81,11 +82,13 @@ public class GoombasController(GoombaService service) : ControllerBase
 
         service.Actualizar(id, dto);
         return NoContent();              //204: ha ido bien y no devuelvo nada
+        //como es un void no hay nada que devolver, pero una API siempre tiene que contestar algo: por eso NoContent
     }
 
     // DELETE api/goombas/2
     [HttpDelete("{id}")]
     public IActionResult Borrar(int id)
+    //aqui va la comprobacion del 404: si no existe, no hay nada que borrar
     {
         if (service.PorId(id) == null)
             return Problem($"No existe el goomba {id}", statusCode: 404);
