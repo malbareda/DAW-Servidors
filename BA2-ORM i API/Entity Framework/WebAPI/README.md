@@ -139,7 +139,6 @@ WebApplication1/
 ├── Controllers/      CursosController, ...           ← reben la petició i responen
 ├── ProvaContext.cs                                   ← DbContext + seed
 ├── GestorExcepcions.cs                               ← excepció → codi HTTP
-├── JsonProxies.cs                                    ← lazy loading + JSON
 ├── Program.cs                                        ← configuració
 └── WebApplication1.http                              ← proves
 ```
@@ -205,17 +204,14 @@ builder.Services.AddControllers(o =>
     .AddJsonOptions(o =>
     {
         o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-        o.JsonSerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver
-        {
-            Modifiers = { JsonProxies.Arreglar }
-        };
+        o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
     });
 ```
 
 - Les propietats surten en **camelCase** per defecte (`CursID` → `cursID`, `NumModuls` → `numModuls`). No canviïs `PropertyNamingPolicy`.
 - `JsonStringEnumConverter`: els enums surten com a text (`"DAM"`) i s'accepten com a text. Sense ell, surt `0`.
 - `SystemTextJsonValidationMetadataProvider`: els errors de validació diuen `"any"` en lloc d'`"Any"` (apartat 11).
-- `JsonProxies.Arreglar`: necessari amb lazy loading (apartat 10).
+- `ReferenceHandler.IgnoreCycles`: talla els cicles del lazy loading (Curs → Professor → Curs...) en lloc de fallar. Té un preu: vegeu l'apartat 10.
 
 ### 4.3 La base de dades
 
@@ -552,7 +548,7 @@ public class Zona
 }
 ```
 
-> ❌ No facis servir `ReferenceHandler.IgnoreCycles` per tapar els cicles. Amaga el problema: el JSON surt amb forats (`null`) i el lazy loading continua carregant mitja base de dades.
+> ⚠️ `ReferenceHandler.IgnoreCycles` (apartat 4.2) talla els cicles, però no t'estalvia pensar en què surt al JSON: el lazy loading continua carregant les navegacions que no porten `[JsonIgnore]` i, quan l'API retorna una sola entitat, en surt tot el graf (apartat 10). Per això posem `[JsonIgnore]` a les navegacions i, si cal una altra forma, fem un DTO.
 
 ### 9.2 Els DTOs
 
@@ -630,23 +626,22 @@ Amb `UseLazyLoadingProxies()`, quan llegeixes un curs de la BD EF no et dona un 
 
 Això té una conseqüència quan l'API retorna **una sola entitat** (`ActionResult<Curs>`). El serialitzador mira el tipus real de l'objecte, que és `CursProxy`, i:
 
-- **no veu els `[JsonIgnore]`**, perquè el proxy sobreescriu les propietats sense ells → surten totes les navegacions;
+- **no veu els `[JsonIgnore]`**, perquè el proxy sobreescriu les propietats sense ells → surten totes les navegacions, i el lazy loading les carrega (el professor, els mòduls, els seus prerequisits...);
 - hi afegeix una propietat `"lazyLoader": {}`, que és interna d'EF.
 
 ```json
-{"professor":null,"moduls":[],"lazyLoader":{},"cursID":3,"actiu":true, ...}   ❌
+{"professor":{...},"moduls":[{...},{...}],"lazyLoader":{},"cursID":1,"actiu":true, ...}   ⚠️
 ```
 
-Amb les llistes (`List<Curs>`) no passa, perquè el serialitzador fa servir el tipus declarat. La solució és [JsonProxies.cs](../EFAmbDotNet/WebApplication1/JsonProxies.cs), que es copia tal qual i es registra una vegada al `Program.cs`:
+Amb les llistes (`List<Curs>`) no passa, perquè el serialitzador fa servir el tipus declarat i sí que respecta els `[JsonIgnore]`.
 
-```csharp
-o.JsonSerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver
-{
-    Modifiers = { JsonProxies.Arreglar }
-};
-```
+El que evita que això peti és `ReferenceHandler.IgnoreCycles` (apartat 4.2): quan el serialitzador troba un objecte que ja ha començat a serialitzar (Curs → Professor → Curs), omet la referència en lloc de llançar *«A possible object cycle was detected»*.
 
-Per a cada tipus proxy, deixa només les propietats de l'entitat original que no porten `[JsonIgnore]`.
+**Limitacions d'`IgnoreCycles`:**
+
+- No evita que una entitat sola surti amb **més dades de les que vols** (navegacions i `"lazyLoader": {}`).
+- Fa lazy loading de tot el graf per serialitzar-lo: moltes consultes SQL.
+- Si necessites controlar exactament què surt, retorna un **DTO** (apartat 9).
 
 ### 10.1 Entitats noves i lazy loading
 
@@ -955,8 +950,8 @@ En una pràctica amb un sol usuari no hi ha diferència. Tria una manera i fes-l
 | Problema | Causa i solució |
 |---|---|
 | La restauració falla amb un conflicte de `Microsoft.OpenApi` | La plantilla de .NET 10 porta `Microsoft.AspNetCore.OpenApi`. `dotnet remove package Microsoft.AspNetCore.OpenApi` i esborra `AddOpenApi()` i `MapOpenApi()` |
-| *«A possible object cycle was detected»* | Una entitat que surt per l'API té una navegació sense `[JsonIgnore]` que torna enrere (Curs → Professor → Curs) |
-| Surt `"lazyLoader": {}` o navegacions que tenen `[JsonIgnore]` | Falta `JsonProxies.Arreglar` al `Program.cs` (apartat 10) |
+| *«A possible object cycle was detected»* | Falta `ReferenceHandler.IgnoreCycles` al `Program.cs` (apartat 4.2), o una entitat té una navegació que torna enrere sense `[JsonIgnore]` |
+| Una entitat sola surt amb `"lazyLoader": {}` i navegacions que tenen `[JsonIgnore]` | És el comportament dels proxies de lazy loading (apartat 10). Retorna un DTO si no ho vols |
 | Els enums surten com a número | Falta `JsonStringEnumConverter` a `AddJsonOptions` |
 | Les propietats surten en PascalCase | Algú ha posat `PropertyNamingPolicy = null`. Treu-ho |
 | Els errors de validació diuen `"Any"` en lloc d'`"any"` | Falta `SystemTextJsonValidationMetadataProvider`, o el DTO d'entrada és un `record` posicional |

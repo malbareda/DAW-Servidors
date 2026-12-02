@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using WebApplication1;
 
@@ -25,11 +24,8 @@ builder.Services.AddControllers(o =>
         // Enums com a text ("DAM") en lloc de número (0). Les propietats ja surten en camelCase.
         o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
 
-        // Lazy loading: que els proxies d'EF respectin els [JsonIgnore] (vegeu JsonProxies.cs)
-        o.JsonSerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver
-        {
-            Modifiers = { JsonProxies.Arreglar }
-        };
+        // Lazy loading: talla els cicles (Curs -> Professor -> Curs...) en lloc de fallar
+        o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
     });
 
 // URLs en minúscules (la capçalera Location surt com a /api/cursos/4, no /api/Cursos/4)

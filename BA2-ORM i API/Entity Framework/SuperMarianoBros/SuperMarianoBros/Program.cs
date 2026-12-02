@@ -1,95 +1,52 @@
-﻿using SuperMarianoBros;
-    
-using (var ctx = new MarianoContext())
+using SuperMarianoBros;
+using System.Text.Json.Serialization;
+
+var builder = WebApplication.CreateBuilder(args);
+
+//1. REGISTRAMOS LO QUE ASP.NET TIENE QUE SABER CREAR
+//El contexto (la configuracion esta en MarianoContext.OnConfiguring)
+builder.Services.AddDbContext<MarianoContext>();
+//Los services. Scoped = uno nuevo por cada peticion
+//builder.Services.AddScoped<GoombaService>();
+//builder.Services.AddScoped<CastilloService>();
+//builder.Services.AddScoped<ReyService>();
+
+builder.Services.AddControllers()
+    .AddJsonOptions(o =>
+    {
+        //Castillo -> Goombas -> Castillo -> Goombas... Con IgnoreCycles, cuando vuelve
+        //a un objeto que ya ha escrito pone null y no entra en bucle infinito.
+        //OJO: con lazy loading, al convertir a JSON se cargan TODAS las relaciones.
+        o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+        //Los enums salen como texto ("DORADO") y no como numero (1)
+        o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
+
+//CORS: el navegador NO deja que una web (React en localhost:5173) llame a una API
+//que esta en otro puerto (localhost:5080)... a no ser que la API diga que le deja.
+//Swagger y el .http no son un navegador, por eso alli funciona aunque no haya CORS.
+builder.Services.AddCors(o => o.AddPolicy("frontend", p => p
+    .WithOrigins("http://localhost:5173")   //solo esta web
+    .AllowAnyHeader()                       //cualquier cabecera (Content-Type...)
+    .AllowAnyMethod()));                    //GET, POST, PUT, DELETE...
+
+//Swagger: la web para probar la API en /swagger
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+var app = builder.Build();
+
+//2. CREAMOS LA BD (con el seed) si no existe
+using (var scope = app.Services.CreateScope())
 {
-    //Esto borra y crea la BD cada vez. Esto seria un --fresh
-    ctx.Database.EnsureDeleted();
+    var ctx = scope.ServiceProvider.GetRequiredService<MarianoContext>();
+    //ctx.Database.EnsureDeleted();   //descomenta para empezar de cero
     ctx.Database.EnsureCreated();
-
-
-    //LES DADES JA NO ES CREEN AQUI: les posa el SEEDER (Seed.cs, HasData) en fer EnsureCreated.
-    //Aixi cada execucio parteix sempre de les mateixes dades.
-
-    
-    
-    //CONSULTA 1: TODOS LOS CASTILLOS CON SUS GOOMBAS
-
-    //ToList te devuelve todos los castillos en una comoda lista de C#
-    List<Castillo> listacastillos = ctx.Castillos.ToList();
-    foreach (Castillo c in listacastillos)
-    {
-        //count es el size()
-        Console.WriteLine(c.Nombre + "con "+c.Goombas.Count+" goombas");
-        foreach (Goomba g in c.Goombas)
-        {
-            Console.WriteLine(g.Nombre+ " con "+g.Altura + " metros ");
-        }
-
-        Console.WriteLine("-----------------------------");
-    }
-
-    
-    ///CONSULTA 2: Pongo nombre de Goomba y me dice su castillo
-    string nombreBuscado = "PacoFranco";
-    Goomba buscado = ctx.Goombas.First(g => g.Nombre == nombreBuscado);
-    Console.WriteLine(buscado);
-    Console.WriteLine(buscado.Castillo.Nombre);
-    Console.WriteLine("-----------------------------");
-
-    
-    //CONSULTA 3: Goombas mas altos que 0.5m, ordenados de mas alto a amas bajo
-    List<Goomba> lista = ctx.Goombas.Where(g => g.Altura > 0.5).OrderByDescending(g => g.Altura).ToList();
-    foreach (var g in lista)
-    {
-        Console.WriteLine(g);
-    }
-    Console.WriteLine("-----------------------------");
-
-    
-    //NO VOY A PONER UNA COSA ASI EN EL EXAMEN DO NOT WORRY
-    var goombasporColor = ctx.Goombas
-        .GroupBy(g => g.Color)
-        .Select(grup => new { Color = grup.Key, Total = grup.Count() })
-        .ToList();
-
-    foreach (var gru in goombasporColor)
-    {
-        Console.WriteLine(gru.Color+": "+gru.Total);
-    }
-    
-    
-    
-    ///Consulta graciosa
-    
-    //FIND VA POR ID
-    Rey rey = ctx.Reyes.Find(1);
-    Console.WriteLine("Goombas del Rey 1");
-    foreach (Goomba g in rey.Castillo.Goombas)
-    {
-        Console.WriteLine(g);
-    }
-    Console.WriteLine("-----------------------------");
-
-    //Cuantos reyes han apuñalado a gente
-    Console.WriteLine("CUANTOS REYES HAN APUÑALADO A GENTE?");
-    CrimenesDeGuerra puñal = ctx.CrimenesDeGuerras.Where(c => c.descripcion.Contains("puñal")).First();
-    Console.WriteLine(puñal.Reyes.Count);
-
-    //Cuantos reyes han apuñalado a gente
-    Console.WriteLine("CUANTOS SHIPEOS TIENE EL SEÑOR CON BIGOTE?");
-    Rey bigote = ctx.Reyes.Where(r => r.Nombre.Contains("6-7")).First();
-    Console.WriteLine("Shipeos dominantes");
-    foreach (Rey d in bigote.ShipeoDominante)
-    {
-        Console.WriteLine(d.Nombre);
-    }
-
-    Console.WriteLine("Shipeos Sumisos");
-    foreach (Rey s in bigote.ShipeoSumiso)
-    {
-        Console.WriteLine(s.Nombre);
-    }
-
-
-
 }
+
+//3. ARRANCAMOS
+app.UseSwagger();
+app.UseSwaggerUI();
+app.UseCors("frontend");
+app.MapControllers();
+app.Run();
