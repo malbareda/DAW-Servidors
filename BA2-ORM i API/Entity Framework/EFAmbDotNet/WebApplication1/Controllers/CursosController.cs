@@ -5,20 +5,22 @@ namespace WebApplication1.Controllers;
 // LA RUTA GENERAL SERÀ "api/cursos": [controller] és el nom de la classe sense "Controller".
 // Per això la classe es diu CursosController (en plural, com les rutes d'una API REST).
 [Route("api/[controller]")]
-public class CursosController(CursService cursos, ProfessorService professors)
-    : EscolaController(professors)
+[ApiController]
+public class CursosController(CursService cursos, ProfessorService professors) : ControllerBase
 {
-    // El controlador NO toca el context: només rep la petició, crida el servei i
-    // decideix què es retorna. Tota la lògica és a CursService.
+    // El controlador NO toca el context: rep la petició, crida el servei i decideix què es retorna.
     //
-    // Tampoc hi ha cap try/catch: si el servei llança NoTrobatException,
-    // el GestorExcepcions la converteix en un 404.
+    // GESTIÓ D'ERRORS: cada funció s'encarrega dels seus.
+    //   - Els serveis llancen excepcions pròpies (NoTrobatException, ConflicteException).
+    //   - El controlador les captura i respon amb Problem(missatge, statusCode: codi).
+    // Problem() escriu l'error en format ProblemDetails:
+    //   { "title": "Not Found", "status": 404, "detail": "No existeix el curs 99" }
 
     // GET: api/cursos?cicle=DAM&actiu=true&pagina=1&mida=10
     // Un sol endpoint amb tots els filtres opcionals i la paginació.
     [HttpGet]
     // Per què ActionResult<Pagina<Curs>> en comptes de Pagina<Curs>?
-    // Pots retornar l'objecte directament (200) però també Ok(), NotFound(), CreatedAtAction()...
+    // Pots retornar l'objecte directament (200) però també Problem(), CreatedAtAction()...
     // i Swagger sap quin tipus de resposta documentar.
     public ActionResult<Pagina<Curs>> Llistat(
         [FromQuery] CicleFormatiu? cicle,   // ?cicle=DAM  (si el valor no és vàlid → 400 automàtic)
@@ -29,7 +31,7 @@ public class CursosController(CursService cursos, ProfessorService professors)
     {
         var resultat = cursos.Llistat(cicle, actiu, any, pagina, mida);
 
-        // ENTITATS dins d'un embolcall: el JSON de cada curs són les seves columnes
+        // ENTITATS dins d'una llista: el JSON de cada curs són les seves columnes
         return new Pagina<Curs>(resultat.Pagina, resultat.Mida, resultat.Total, resultat.Elements);
     }
 
@@ -38,56 +40,104 @@ public class CursosController(CursService cursos, ProfessorService professors)
     [HttpGet("{id}")]
     public ActionResult<CursDetallDTO> Detall(int id)
     {
-        return Mapejador.ADetall(cursos.Detall(id));   // si no existeix → 404 (GestorExcepcions)
+        try
+        {
+            return Mapejador.ADetall(cursos.Detall(id));
+        }
+        catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
     }
 
     // GET: api/cursos/5/moduls
-    // ENTITATS: cada mòdul surt amb el seu arbre de prerequisits (lazy loading en serialitzar)
+    // ENTITATS en una llista: cada mòdul surt amb el seu arbre de prerequisits
     [HttpGet("{id}/moduls")]
     public ActionResult<List<Modul>> Moduls(int id)
     {
-        return cursos.Moduls(id);
+        try
+        {
+            return cursos.Moduls(id);
+        }
+        catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
     }
 
     // POST: api/cursos   (capçalera X-Professor-Id obligatòria)
     [HttpPost]
-    public ActionResult<Curs> Crear(CursCreateDTO dto)
+    public ActionResult<CursDetallDTO> Crear(
+        CursCreateDTO dto,
+        [FromHeader(Name = "X-Professor-Id")] int? idProfessor)
     {
         // Si el DTO no és vàlid ([Range], [Required]...), aquest codi NI S'EXECUTA:
         // [ApiController] respon un 400 amb el camp "errors" automàticament.
-        ProfessorObligatori();
+        if (!Identificat(idProfessor))
+            return Problem("Cal la capçalera X-Professor-Id amb un professor existent", statusCode: 401);
 
-        var nou = cursos.Crear(Mapejador.ACurs(dto));
+        try
+        {
+            var nou = cursos.Crear(Mapejador.ACurs(dto));
 
-        // Torna un 201 (Created) amb:
-        // - la capçalera Location amb la URL del nou curs (api/cursos/7)
-        // - el curs creat al body (l'entitat: són les seves columnes)
-        return CreatedAtAction(nameof(Detall), new { id = nou.CursID }, nou);
+            // Torna un 201 (Created) amb:
+            // - la capçalera Location amb la URL del nou curs (api/cursos/7)
+            // - el detall del curs al body
+            return CreatedAtAction(nameof(Detall), new { id = nou.CursID }, Mapejador.ADetall(nou));
+        }
+        catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
+        catch (ConflicteException e) { return Problem(e.Message, statusCode: 409); }
     }
 
     // PUT: api/cursos/5   (substitueix totes les dades del curs)
     [HttpPut("{id}")]
-    public IActionResult Actualitzar(int id, CursCreateDTO dto)
+    public IActionResult Actualitzar(
+        int id, CursCreateDTO dto,
+        [FromHeader(Name = "X-Professor-Id")] int? idProfessor)
     {
-        ProfessorObligatori();
-        cursos.Actualitzar(id, Mapejador.ACurs(dto));
-        return NoContent();   // 204: ha anat bé i no cal retornar res
+        if (!Identificat(idProfessor))
+            return Problem("Cal la capçalera X-Professor-Id amb un professor existent", statusCode: 401);
+
+        try
+        {
+            cursos.Actualitzar(id, Mapejador.ACurs(dto));
+            return NoContent();   // 204: ha anat bé i no cal retornar res
+        }
+        catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
+        catch (ConflicteException e) { return Problem(e.Message, statusCode: 409); }
     }
 
     // PATCH: api/cursos/5/toggle-actiu   (canvia una part del recurs)
     [HttpPatch("{id}/toggle-actiu")]
-    public ActionResult<Curs> CanviarActiu(int id)
+    public ActionResult<CursDetallDTO> CanviarActiu(
+        int id,
+        [FromHeader(Name = "X-Professor-Id")] int? idProfessor)
     {
-        ProfessorObligatori();
-        return cursos.CanviarActiu(id);
+        if (!Identificat(idProfessor))
+            return Problem("Cal la capçalera X-Professor-Id amb un professor existent", statusCode: 401);
+
+        try
+        {
+            // UN SOL objecte → DTO (vegeu Dtos.cs)
+            return Mapejador.ADetall(cursos.CanviarActiu(id));
+        }
+        catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
     }
 
     // DELETE: api/cursos/5
     [HttpDelete("{id}")]
-    public IActionResult Esborrar(int id)
+    public IActionResult Esborrar(
+        int id,
+        [FromHeader(Name = "X-Professor-Id")] int? idProfessor)
     {
-        ProfessorObligatori();
-        cursos.Esborrar(id);   // si té mòduls → ConflicteException → 409
-        return NoContent();
+        if (!Identificat(idProfessor))
+            return Problem("Cal la capçalera X-Professor-Id amb un professor existent", statusCode: 401);
+
+        try
+        {
+            cursos.Esborrar(id);
+            return NoContent();
+        }
+        catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
+        catch (ConflicteException e) { return Problem(e.Message, statusCode: 409); }   // té mòduls
     }
+
+    // La capçalera X-Professor-Id diu qui fa la petició (no hi ha login).
+    // És vàlida si hi és i el professor existeix.
+    private bool Identificat(int? idProfessor) =>
+        idProfessor != null && professors.Existeix(idProfessor.Value);
 }

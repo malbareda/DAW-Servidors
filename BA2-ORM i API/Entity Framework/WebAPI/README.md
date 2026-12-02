@@ -138,7 +138,10 @@ WebApplication1/
 ├── Dtos/             Dtos.cs, Mapejador.cs           ← el que entra i surt per l'API
 ├── Controllers/      CursosController, ...           ← reben la petició i responen
 ├── ProvaContext.cs                                   ← DbContext + seed
+<<<<<<< HEAD
 ├── GestorExcepcions.cs                               ← excepció → codi HTTP
+=======
+>>>>>>> 58e8ca70207ad3f111b4f2824fb20becc6ab5986
 ├── Program.cs                                        ← configuració
 └── WebApplication1.http                              ← proves
 ```
@@ -148,9 +151,9 @@ Cada petició travessa les capes en aquest ordre:
 ```
 Client ──HTTP──▶ Controlador ──▶ Servei ──▶ DbContext ──▶ BD
   ▲                  │              │
-  │       DTO ◀──────┘              └── llança excepció si alguna cosa va malament
-  │                                              │
-  └──── JSON / ProblemDetails ◀── GestorExcepcions
+  │                  │              └── si alguna cosa va malament, llança una excepció
+  │                  │                   (el controlador la captura)
+  └── JSON (model, DTO o ProblemDetails) ◀──┘
 ```
 
 | Capa | Sap d'HTTP? | Sap d'EF? | Fa |
@@ -202,16 +205,23 @@ public class CursosController(CursService cursos, ProfessorService professors)
 builder.Services.AddControllers(o =>
         o.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider()))
     .AddJsonOptions(o =>
+<<<<<<< HEAD
     {
         o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
         o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
     });
+=======
+        o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+>>>>>>> 58e8ca70207ad3f111b4f2824fb20becc6ab5986
 ```
 
 - Les propietats surten en **camelCase** per defecte (`CursID` → `cursID`, `NumModuls` → `numModuls`). No canviïs `PropertyNamingPolicy`.
 - `JsonStringEnumConverter`: els enums surten com a text (`"DAM"`) i s'accepten com a text. Sense ell, surt `0`.
 - `SystemTextJsonValidationMetadataProvider`: els errors de validació diuen `"any"` en lloc d'`"Any"` (apartat 11).
+<<<<<<< HEAD
 - `ReferenceHandler.IgnoreCycles`: talla els cicles del lazy loading (Curs → Professor → Curs...) en lloc de fallar. Té un preu: vegeu l'apartat 10.
+=======
+>>>>>>> 58e8ca70207ad3f111b4f2824fb20becc6ab5986
 
 ### 4.3 La base de dades
 
@@ -231,7 +241,6 @@ En arrencar, es crea la BD amb les taules i el seed (`HasData`) si encara no exi
 ### 4.4 El pipeline
 
 ```csharp
-app.UseExceptionHandler();
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseCors("frontend");
@@ -239,7 +248,7 @@ app.MapControllers();
 app.Run();
 ```
 
-Cada `Use...` és una peça per on passa la petició, **en ordre**. `UseExceptionHandler` va el primer perquè ha de capturar les excepcions de tot el que ve després.
+Cada `Use...` és una peça per on passa la petició, **en ordre**. `UseCors` ha d'anar abans de `MapControllers`.
 
 ---
 
@@ -299,7 +308,7 @@ public class CursService(ProvaContext ctx)
 Normes dels serveis:
 
 1. **Treballen amb entitats**, mai amb DTOs. No saben que hi ha una API.
-2. **No saben res d'HTTP**: no retornen `NotFound()` ni codis. Si alguna cosa va malament, **llancen una excepció pròpia**.
+2. **No saben res d'HTTP**: no retornen `NotFound()` ni codis. Si alguna cosa va malament, **llancen una excepció pròpia** i el controlador decideix quin codi HTTP li toca.
 3. **Mai retornen `null` per amagar un error**. `Detall(999)` no retorna `null`: llança `NoTrobatException`.
 4. **Els filtres i la paginació es fan a la BD**: `IQueryable` + `Where` + `Skip`/`Take` abans del `ToList()`.
 
@@ -310,11 +319,11 @@ Normes dels serveis:
 ```csharp
 public abstract class EscolaException(string missatge) : Exception(missatge);
 
-public class NoTrobatException(string missatge) : EscolaException(missatge);       // 404
-public class ConflicteException(string missatge) : EscolaException(missatge);      // 409
-public class DadesInvalidesException(string missatge) : EscolaException(missatge); // 400
-public class NoIdentificatException(string missatge) : EscolaException(missatge);  // 401
+public class NoTrobatException(string missatge) : EscolaException(missatge);   // → 404
+public class ConflicteException(string missatge) : EscolaException(missatge);  // → 409
 ```
+
+Si en necessites més, en crees una per a cada situació: `ProhibitException` (403), `DadesInvalidesException` (400)...
 
 El missatge és el que veurà l'usuari final: escriu-lo per a ell (*«No es pot esborrar el curs 1: té 7 mòduls»*), no per al programador.
 
@@ -353,18 +362,22 @@ Obre [CursosController.cs](../EFAmbDotNet/WebApplication1/Controllers/CursosCont
 
 ```csharp
 [Route("api/[controller]")]
-public class CursosController(CursService cursos, ProfessorService professors)
-    : EscolaController(professors)
+[ApiController]
+public class CursosController(CursService cursos, ProfessorService professors) : ControllerBase
 {
     [HttpGet("{id}")]
     public ActionResult<CursDetallDTO> Detall(int id)
     {
-        return Mapejador.ADetall(cursos.Detall(id));
+        try
+        {
+            return Mapejador.ADetall(cursos.Detall(id));
+        }
+        catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
     }
 }
 ```
 
-- **`[ApiController]`** (a la classe base [EscolaController](../EFAmbDotNet/WebApplication1/Controllers/EscolaController.cs)): activa la validació automàtica (400) i que els paràmetres complexos es llegeixin del body.
+- **`[ApiController]`**: activa la validació automàtica (400) i que els paràmetres complexos es llegeixin del body.
 - **`ControllerBase`**: la classe base dels controladors d'API (`Controller`, sense *Base*, és per a webs amb vistes).
 - **`[Route("api/[controller]")]`**: `[controller]` és el nom de la classe sense `Controller`. `CursosController` → `/api/cursos`. Per això les classes es diuen en plural.
 - **`[HttpGet("{id}")]`**: el verb i la part de la ruta que s'afegeix. `{id}` es passa al paràmetre que es diu igual.
@@ -413,24 +426,30 @@ public ActionResult<Pagina<Curs>> Llistat(
 public ActionResult<CursDetallDTO> Detall(int id)
 ```
 
-**`ActionResult<T>`** vol dir «retorno un `T` (200) o qualsevol altra resposta». Per què no retornar `CursDetallDTO` directament? Perquè llavors només pots retornar un 200. Amb `ActionResult<T>` pots retornar el `T` o `NoContent()`, `CreatedAtAction()`... i Swagger sap quin tipus documentar.
+**`ActionResult<T>`** vol dir «retorno un `T` (200) o qualsevol altra resposta». Per què no retornar `CursDetallDTO` directament? Perquè llavors només pots retornar un 200. Amb `ActionResult<T>` pots retornar el `T` o `Problem()`, `CreatedAtAction()`... i Swagger sap quin tipus documentar.
 
 | Retornes | Codi | Quan |
 |---|---|---|
 | `return objecte;` | 200 | Consulta o canvi amb resultat |
-| `return CreatedAtAction(nameof(Detall), new { id = nou.CursID }, nou);` | 201 | Has creat un recurs |
+| `return CreatedAtAction(nameof(Detall), new { id = ... }, objecte);` | 201 | Has creat un recurs |
 | `return NoContent();` | 204 | PUT o DELETE correcte |
-| *llances una excepció* | 4xx | Error (el converteix el `GestorExcepcions`) |
+| `return Problem("missatge", statusCode: 404);` | 4xx | Error (apartat 12) |
 
 Els mètodes que no retornen dades fan servir **`IActionResult`** (sense `<T>`):
 
 ```csharp
 [HttpDelete("{id}")]
-public IActionResult Esborrar(int id)
+public IActionResult Esborrar(int id, [FromHeader(Name = "X-Professor-Id")] int? idProfessor)
 {
-    ProfessorObligatori();
-    cursos.Esborrar(id);
-    return NoContent();
+    if (!Identificat(idProfessor))
+        return Problem("Cal la capçalera X-Professor-Id amb un professor existent", statusCode: 401);
+    try
+    {
+        cursos.Esborrar(id);
+        return NoContent();
+    }
+    catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
+    catch (ConflicteException e) { return Problem(e.Message, statusCode: 409); }
 }
 ```
 
@@ -438,11 +457,11 @@ public IActionResult Esborrar(int id)
 
 ```csharp
 [HttpPost]
-public ActionResult<Curs> Crear(CursCreateDTO dto)
+public ActionResult<CursDetallDTO> Crear(CursCreateDTO dto, [FromHeader(Name = "X-Professor-Id")] int? idProfessor)
 {
-    ProfessorObligatori();
+    // ... comprovació de la capçalera i try/catch com a dalt
     var nou = cursos.Crear(Mapejador.ACurs(dto));
-    return CreatedAtAction(nameof(Detall), new { id = nou.CursID }, nou);
+    return CreatedAtAction(nameof(Detall), new { id = nou.CursID }, Mapejador.ADetall(nou));
 }
 ```
 
@@ -452,14 +471,12 @@ public ActionResult<Curs> Crear(CursCreateDTO dto)
 HTTP/1.1 201 Created
 Location: http://localhost:5080/api/cursos/4
 
-{"cursID":4,"actiu":true,"any":2026,"cicle":"ASIX","professorID":3}
+{"cursID":4,"any":2026,"cicle":"ASIX","actiu":true,"professor":{"professorID":3,"nomComplet":"Laia Soler"},...}
 ```
 
 - `nameof(Detall)`: l'acció que respon a la URL del recurs nou (el `GET /api/cursos/{id}`).
 - `new { id = ... }`: els valors de la ruta.
-- L'últim paràmetre: el body.
-
-> Per què no `NotFound()` o `BadRequest("...")`? Funcionen, però cada controlador acabaria escrivint els errors a la seva manera. Llançant excepcions, tots els errors surten iguals i des d'un sol lloc (apartat 12).
+- L'últim paràmetre: el body. És un DTO perquè és **un sol objecte** (apartat 10).
 
 ---
 
@@ -467,27 +484,33 @@ Location: http://localhost:5080/api/cursos/4
 
 Un **DTO** (*Data Transfer Object*) és una classe que només serveix per viatjar per l'API: no és una taula, no té navegacions, només té els camps que el client ha de veure o enviar.
 
-**No cal fer un DTO per a tot.** Si el JSON que vols són exactament les columnes d'una taula, retorna l'entitat. Fes un DTO quan hi ha un motiu:
+**No cal fer un DTO per a tot.** La regla:
 
-| Motiu | Exemple a l'exemple |
+> Retorna l'**entitat** quan el JSON que vols són exactament les columnes de la taula **i l'endpoint retorna una llista**. En la resta de casos, un **DTO**.
+
+Per què «només en llistes» ho explica l'apartat 10. Els motius per fer un DTO:
+
+| Motiu | A l'exemple |
 |---|---|
 | 1. **Entrada**: el client no ha d'enviar l'id ni les navegacions | `CursCreateDTO` |
 | 2. Cal **combinar** dades de diverses taules | `CursDetallDTO` porta el nom del professor |
 | 3. Hi ha camps **calculats** | `CursDetallDTO.NumModuls`, `TotalHores` |
 | 4. L'entitat donaria **massa** o **massa poc** | `ModulResumDTO`: el mòdul sense l'arbre de prerequisits |
 | 5. Hi ha camps que **no poden sortir** | Un email, una contrasenya |
-| 6. Un **embolcall** | `Pagina<T>` |
+| 6. Es retorna **un sol** objecte | `CursDetallDTO`, `ModulArbreDTO` |
+| 7. Un **embolcall** | `Pagina<T>` |
 
 Els endpoints de l'exemple:
 
 | Endpoint | Retorna | Per què |
 |---|---|---|
-| `GET /api/professors` | `List<Professor>` | Són les columnes de la taula |
-| `GET /api/cursos` | `Pagina<Curs>` | Entitats dins d'un embolcall |
-| `GET /api/cursos/{id}` | `CursDetallDTO` | Combina professor i mòduls i calcula totals |
-| `GET /api/cursos/{id}/moduls` | `List<Modul>` | Entitats (cada una amb el seu arbre de prerequisits) |
-| `POST /api/cursos` | rep `CursCreateDTO`, retorna `Curs` | Entrada amb DTO; sortida: el curs creat |
-| `GET /api/moduls/{codi}` | `Modul` | L'arbre de prerequisits sencer, gràcies al lazy loading |
+| `GET /api/professors` | `List<Professor>` | Llista amb les columnes de la taula |
+| `GET /api/cursos` | `Pagina<Curs>` | Llista d'entitats dins d'un embolcall |
+| `GET /api/cursos/{id}/moduls` | `List<Modul>` | Llista d'entitats (cada una amb el seu arbre de prerequisits) |
+| `GET /api/cursos/{id}` | `CursDetallDTO` | Un sol objecte; combina professor i mòduls i calcula totals |
+| `POST /api/cursos` | rep `CursCreateDTO`, retorna `CursDetallDTO` | Entrada amb DTO; sortida: un sol objecte |
+| `PATCH /api/cursos/{id}/toggle-actiu` | `CursDetallDTO` | Un sol objecte |
+| `GET /api/moduls/{codi}` | `ModulArbreDTO` | Un sol objecte: DTO recursiu amb l'arbre de prerequisits |
 | `GET /api/moduls/{codi}/prerequisits` | `List<ModulResumDTO>` | Llista plana: l'entitat portaria l'arbre de cada element |
 
 ### 9.1 Entitats que surten per l'API: `[JsonIgnore]`
@@ -519,7 +542,7 @@ public virtual ICollection<Modul> Prerequisits { get; set; }        // surt al J
 public virtual ICollection<Modul> EsPrerequisitDe { get; set; }     // la inversa, no
 ```
 
-Resultat de `GET /api/moduls/9`:
+Així surt el mòdul 9 dins de la llista de `GET /api/cursos/1/moduls` (resumit):
 
 ```json
 {
@@ -548,7 +571,11 @@ public class Zona
 }
 ```
 
+<<<<<<< HEAD
 > ⚠️ `ReferenceHandler.IgnoreCycles` (apartat 4.2) talla els cicles, però no t'estalvia pensar en què surt al JSON: el lazy loading continua carregant les navegacions que no porten `[JsonIgnore]` i, quan l'API retorna una sola entitat, en surt tot el graf (apartat 10). Per això posem `[JsonIgnore]` a les navegacions i, si cal una altra forma, fem un DTO.
+=======
+> **I `ReferenceHandler.IgnoreCycles`?** També evita el bucle infinit, i és el que fa servir l'exemple senzill [SuperMarianoBrosAPI](../SuperMarianoBrosAPI): no cal cap `[JsonIgnore]`. El preu és que cada entitat surt amb tota la base de dades penjant (el lazy loading ho carrega tot) i amb `null` allà on el JSON tornaria enrere. Serveix per aprendre; quan el JSON ha de complir un contracte amb el frontend, `[JsonIgnore]` i DTOs.
+>>>>>>> 58e8ca70207ad3f111b4f2824fb20becc6ab5986
 
 ### 9.2 Els DTOs
 
@@ -609,6 +636,10 @@ public static class Mapejador
         curs.Moduls.Sum(m => m.horesSetmana),
         curs.Moduls.OrderBy(m => m.Codi).Select(AResum).ToList());
 
+    // RECURSIU: per a cada prerequisit es crida a si mateix
+    public static ModulArbreDTO AArbre(Modul m) =>
+        new(m.Codi, m.nom, m.horesSetmana, m.Prerequisits.Select(AArbre).ToList());
+
     public static Curs ACurs(CursCreateDTO dto) => new()
     {
         Any = dto.Any, Cicle = dto.Cicle!.Value, Actiu = dto.Actiu, ProfessorID = dto.ProfessorID
@@ -617,6 +648,8 @@ public static class Mapejador
 ```
 
 Gràcies al lazy loading, el mapejador pot llegir `curs.Professor` i `curs.Moduls` sense cap `Include`: cada navegació es carrega quan s'hi accedeix. Funciona perquè el context encara és viu (és *scoped*: dura tota la petició).
+
+`AArbre` és el mapatge d'un arbre: com que `ModulArbreDTO` conté una llista de `ModulArbreDTO`, la funció es crida a si mateixa per a cada prerequisit, i el lazy loading els va carregant nivell a nivell.
 
 ---
 
@@ -633,6 +666,7 @@ Això té una conseqüència quan l'API retorna **una sola entitat** (`ActionRes
 {"professor":{...},"moduls":[{...},{...}],"lazyLoader":{},"cursID":1,"actiu":true, ...}   ⚠️
 ```
 
+<<<<<<< HEAD
 Amb les llistes (`List<Curs>`) no passa, perquè el serialitzador fa servir el tipus declarat i sí que respecta els `[JsonIgnore]`.
 
 El que evita que això peti és `ReferenceHandler.IgnoreCycles` (apartat 4.2): quan el serialitzador troba un objecte que ja ha començat a serialitzar (Curs → Professor → Curs), omet la referència en lloc de llançar *«A possible object cycle was detected»*.
@@ -642,17 +676,28 @@ El que evita que això peti és `ReferenceHandler.IgnoreCycles` (apartat 4.2): q
 - No evita que una entitat sola surti amb **més dades de les que vols** (navegacions i `"lazyLoader": {}`).
 - Fa lazy loading de tot el graf per serialitzar-lo: moltes consultes SQL.
 - Si necessites controlar exactament què surt, retorna un **DTO** (apartat 9).
+=======
+Amb les **llistes** (`List<Curs>`, `Pagina<Curs>`) no passa: el serialitzador fa servir el tipus declarat dels elements (`Curs`) i sí que respecta els `[JsonIgnore]`. D'aquí surt la regla de l'apartat 9:
+
+> **Entitats, només en llistes. Un sol objecte → DTO.**
+
+Per això `GET /api/cursos/{id}`, el `POST`, el `PATCH` i `GET /api/moduls/{codi}` retornen DTOs.
+>>>>>>> 58e8ca70207ad3f111b4f2824fb20becc6ab5986
 
 ### 10.1 Entitats noves i lazy loading
 
-Una entitat creada amb `new Curs { ... }` **no és un proxy**: les seves navegacions no es carreguen soles, ni després del `SaveChanges`. Si després de crear-la n'has de llegir les navegacions, crea-la amb el context:
+Una entitat creada amb `new Curs { ... }` **no és un proxy**: les seves navegacions no es carreguen soles, ni després del `SaveChanges`. Si després de crear-la n'has de llegir les navegacions (per exemple, per passar-la a un DTO que porta el nom del professor), crea-la amb el context. És el que fa `CursService.Crear`:
 
 ```csharp
 var nou = ctx.Curs.CreateProxy();   // en lloc de new Curs()
-nou.Any = 2026;
+nou.Any = dades.Any;
+// ...
+ctx.Curs.Add(nou);
+ctx.SaveChanges();
+return nou;                         // nou.Professor es carregarà quan s'hi accedeixi
 ```
 
-o torna-la a llegir de la BD (`ctx.Curs.Find(id)`) en una petició nova.
+`CreateProxy()` necessita `using Microsoft.EntityFrameworkCore;`.
 
 ### 10.2 El preu del lazy loading
 
@@ -734,8 +779,8 @@ Les validacions del DTO comproven el **format** (rangs, longituds, obligatoris).
 
 ```json
 {
-  "type": "https://httpstatuses.io/404",
-  "title": "No trobat",
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+  "title": "Not Found",
   "status": 404,
   "detail": "No existeix el curs 999"
 }
@@ -743,57 +788,39 @@ Les validacions del DTO comproven el **format** (rangs, longituds, obligatoris).
 
 El frontend sempre sap on trobar el missatge per a l'usuari: `detail`.
 
-### 12.1 Un sol lloc: el GestorExcepcions
+### 12.1 Cada funció gestiona els seus errors
 
-Els serveis llancen excepcions pròpies. Un `IExceptionHandler` les captura totes i les converteix en ProblemDetails. [GestorExcepcions.cs](../EFAmbDotNet/WebApplication1/GestorExcepcions.cs):
+Els controladors hereten de `ControllerBase` el mètode **`Problem()`**, que escriu la resposta en aquest format:
 
 ```csharp
-public class GestorExcepcions(IProblemDetailsService problemes) : IExceptionHandler
-{
-    public async ValueTask<bool> TryHandleAsync(
-        HttpContext http, Exception ex, CancellationToken ct)
-    {
-        var (status, titol) = ex switch
-        {
-            DadesInvalidesException => (400, "Dades invàlides"),
-            NoIdentificatException  => (401, "No identificat"),
-            NoTrobatException       => (404, "No trobat"),
-            ConflicteException      => (409, "Conflicte"),
-            _                       => (500, "Error intern")
-        };
+return Problem("No existeix el curs 999", statusCode: 404);
+```
 
-        http.Response.StatusCode = status;
-        return await problemes.TryWriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = http,
-            Exception = ex,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = status, Title = titol,
-                Type = $"https://httpstatuses.io/{status}",
-                Detail = status == 500 ? null : ex.Message
-            }
-        });
+Els serveis llancen excepcions pròpies (apartat 6.1). Cada funció del controlador les captura i tria el codi HTTP:
+
+```csharp
+[HttpPut("{id}")]
+public IActionResult Actualitzar(int id, CursCreateDTO dto,
+    [FromHeader(Name = "X-Professor-Id")] int? idProfessor)
+{
+    if (!Identificat(idProfessor))
+        return Problem("Cal la capçalera X-Professor-Id amb un professor existent", statusCode: 401);
+
+    try
+    {
+        cursos.Actualitzar(id, Mapejador.ACurs(dto));
+        return NoContent();
     }
+    catch (NoTrobatException e) { return Problem(e.Message, statusCode: 404); }
+    catch (ConflicteException e) { return Problem(e.Message, statusCode: 409); }
 }
 ```
 
-Es registra al `Program.cs`:
+- Cada `catch` diu **quina excepció** és **quin codi**. Llegint la funció, saps tots els errors que pot donar.
+- Només es capturen les excepcions pròpies. Si salta qualsevol altra cosa (un bug), ASP.NET respon un **500**.
+- Els errors de validació del DTO (apartat 11) ja surten en format ProblemDetails, amb el camp `errors`, sense escriure res.
 
-```csharp
-builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<GestorExcepcions>();
-// ...
-app.UseExceptionHandler();
-```
-
-Amb això:
-
-- **Cap controlador té `try/catch`.**
-- Una excepció inesperada (un bug) surt com a 500 **sense** el missatge intern: no expliquis a qui ataca l'API com és per dins.
-- Els errors de validació (apartat 11) ja surten en format ProblemDetails, amb el camp `errors`.
-
-Per afegir un codi nou (per exemple 403), crea l'excepció (`ProhibitException`) i afegeix-la al `switch`.
+> **Alternativa:** en una API gran, repetir els mateixos `catch` a cada funció cansa. Es pot fer un sol `IExceptionHandler` que tradueixi totes les excepcions a codis HTTP i treure tots els `try/catch`. Aquí ho fem funció per funció perquè és més fàcil de seguir.
 
 ---
 
@@ -804,39 +831,26 @@ Sense login, el client diu qui és amb una capçalera inventada. A l'exemple, **
 - Peticions que **escriuen** (POST, PUT, PATCH, DELETE): obligatòria. Si falta o el professor no existeix → **401**.
 - **Consultes** (GET): no cal.
 
-Perquè tots els controladors ho facin igual, ho posem en una classe base, [EscolaController.cs](../EFAmbDotNet/WebApplication1/Controllers/EscolaController.cs):
-
-```csharp
-[ApiController]
-public abstract class EscolaController(ProfessorService professors) : ControllerBase
-{
-    protected int ProfessorObligatori() =>
-        ProfessorOpcional()
-        ?? throw new NoIdentificatException(
-            "Cal la capçalera X-Professor-Id amb un professor existent");
-
-    protected int? ProfessorOpcional() =>
-        int.TryParse(Request.Headers["X-Professor-Id"], out int id) && professors.Existeix(id)
-            ? id
-            : null;
-}
-```
-
-I als controladors:
+La capçalera es llegeix com un paràmetre més, amb `[FromHeader]`. És `int?` perquè pot no venir:
 
 ```csharp
 [HttpDelete("{id}")]
-public IActionResult Esborrar(int id)
+public IActionResult Esborrar(int id,
+    [FromHeader(Name = "X-Professor-Id")] int? idProfessor)
 {
-    ProfessorObligatori();      // 401 si no hi és
-    cursos.Esborrar(id);
-    return NoContent();
+    if (!Identificat(idProfessor))
+        return Problem("Cal la capçalera X-Professor-Id amb un professor existent", statusCode: 401);
+    // ...
 }
+
+// Al mateix controlador: la capçalera és vàlida si hi és i el professor existeix
+private bool Identificat(int? idProfessor) =>
+    idProfessor != null && professors.Existeix(idProfessor.Value);
 ```
 
-`ProfessorOpcional()` serveix per a consultes que canvien una mica segons qui pregunta (per exemple, marcar «el meu vot») però que mai han de donar error.
+A una consulta que canvia una mica segons qui pregunta (per exemple, marcar «el meu vot»), es llegeix igual però **mai** dona error: si és `null` o no existeix, simplement no es marca res.
 
-> Això **no és seguretat**: qualsevol pot enviar la capçalera amb l'id que vulgui. Serveix per treballar sense login. La seguretat de veritat (contrasenya, token JWT) substitueix aquests dos mètodes i res més.
+> Això **no és seguretat**: qualsevol pot enviar la capçalera amb l'id que vulgui. Serveix per treballar sense login. La seguretat de veritat (contrasenya, token JWT) substitueix aquesta comprovació.
 
 ---
 
@@ -950,8 +964,13 @@ En una pràctica amb un sol usuari no hi ha diferència. Tria una manera i fes-l
 | Problema | Causa i solució |
 |---|---|
 | La restauració falla amb un conflicte de `Microsoft.OpenApi` | La plantilla de .NET 10 porta `Microsoft.AspNetCore.OpenApi`. `dotnet remove package Microsoft.AspNetCore.OpenApi` i esborra `AddOpenApi()` i `MapOpenApi()` |
+<<<<<<< HEAD
 | *«A possible object cycle was detected»* | Falta `ReferenceHandler.IgnoreCycles` al `Program.cs` (apartat 4.2), o una entitat té una navegació que torna enrere sense `[JsonIgnore]` |
 | Una entitat sola surt amb `"lazyLoader": {}` i navegacions que tenen `[JsonIgnore]` | És el comportament dels proxies de lazy loading (apartat 10). Retorna un DTO si no ho vols |
+=======
+| *«A possible object cycle was detected»* | Una entitat que surt per l'API té una navegació sense `[JsonIgnore]` que torna enrere (Curs → Professor → Curs) |
+| Surt `"lazyLoader": {}` o navegacions que tenen `[JsonIgnore]` | Estàs retornant **una sola** entitat. Retorna un DTO (apartat 10) |
+>>>>>>> 58e8ca70207ad3f111b4f2824fb20becc6ab5986
 | Els enums surten com a número | Falta `JsonStringEnumConverter` a `AddJsonOptions` |
 | Les propietats surten en PascalCase | Algú ha posat `PropertyNamingPolicy = null`. Treu-ho |
 | Els errors de validació diuen `"Any"` en lloc d'`"any"` | Falta `SystemTextJsonValidationMetadataProvider`, o el DTO d'entrada és un `record` posicional |

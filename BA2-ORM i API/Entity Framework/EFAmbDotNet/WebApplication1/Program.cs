@@ -20,13 +20,16 @@ builder.Services.AddControllers(o =>
         // Errors de validació amb el nom del camp JSON ("any", no "Any")
         o.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider()))
     .AddJsonOptions(o =>
-    {
         // Enums com a text ("DAM") en lloc de número (0). Les propietats ja surten en camelCase.
+<<<<<<< HEAD
         o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
 
         // Lazy loading: talla els cicles (Curs -> Professor -> Curs...) en lloc de fallar
         o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
     });
+=======
+        o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+>>>>>>> 58e8ca70207ad3f111b4f2824fb20becc6ab5986
 
 // URLs en minúscules (la capçalera Location surt com a /api/cursos/4, no /api/Cursos/4)
 builder.Services.AddRouting(o => o.LowercaseUrls = true);
@@ -36,10 +39,6 @@ builder.Services.AddCors(o => o.AddPolicy("frontend", p => p
     .WithOrigins("http://localhost:5173")
     .AllowAnyHeader()      // inclou la capçalera pròpia X-Professor-Id
     .AllowAnyMethod()));
-
-// Errors en format ProblemDetails, traduïts en un sol lloc
-builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<GestorExcepcions>();
 
 // Swagger: documentació i proves a http://localhost:5080/swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -63,7 +62,6 @@ using (var scope = app.Services.CreateScope())
 // ============================================================
 // 3. PIPELINE: per on passa cada petició (l'ordre importa)
 // ============================================================
-app.UseExceptionHandler();   // captura les excepcions i crida el GestorExcepcions
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseCors("frontend");

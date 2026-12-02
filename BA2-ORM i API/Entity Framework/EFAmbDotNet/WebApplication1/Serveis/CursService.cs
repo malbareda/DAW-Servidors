@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 namespace WebApplication1;
 
 // Tota la lògica dels cursos. Treballa amb ENTITATS, no amb DTOs:
@@ -40,9 +42,18 @@ public class CursService(ProvaContext ctx)
     public List<Modul> Moduls(int idCurs) =>
         Detall(idCurs).Moduls.OrderBy(m => m.Codi).ToList();
 
-    public Curs Crear(Curs nou)
+    public Curs Crear(Curs dades)
     {
-        ValidarProfessor(nou.ProfessorID, idCursActual: null);
+        ValidarProfessor(dades.ProfessorID, idCursActual: null);
+
+        // Un Curs creat amb "new" NO és un proxy: les seves navegacions no es carregarien
+        // soles. CreateProxy() en crea un que sí que fa lazy loading (el mapatge a
+        // CursDetallDTO podrà llegir el professor i els mòduls).
+        var nou = ctx.Curs.CreateProxy();
+        nou.Any = dades.Any;
+        nou.Cicle = dades.Cicle;
+        nou.Actiu = dades.Actiu;
+        nou.ProfessorID = dades.ProfessorID;
 
         ctx.Curs.Add(nou);
         ctx.SaveChanges();
